@@ -96,6 +96,25 @@ function adaptAntigravityRule(source, label = '<unknown>') {
   return `---\n${lines.join('\n')}\n---\n${body}`;
 }
 
+function isRulePackMarkdown(sourceRelativePath) {
+  const segments = String(sourceRelativePath || '')
+    .replace(/\\/g, '/')
+    .replace(/^\.\/+/, '')
+    .replace(/\/+$/, '')
+    .split('/');
+  return segments[0] === 'rules'
+    && segments.length >= 3
+    && /\.md$/i.test(segments[segments.length - 1]);
+}
+
+function withAntigravityRuleTrigger(operation) {
+  return isRulePackMarkdown(operation.sourceRelativePath)
+    ? { ...operation, contentTransform: 'antigravity-rule-frontmatter' }
+    : operation;
+}
+
 module.exports = {
   adaptAntigravityRule,
+  isRulePackMarkdown,
+  withAntigravityRuleTrigger,
 };

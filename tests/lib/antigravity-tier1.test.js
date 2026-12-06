@@ -91,6 +91,30 @@ function runTests() {
     const adaptedReplace = adaptAntigravityInputToEcc(replaceInput);
     assert.strictEqual(adaptedReplace.tool_name, 'Edit');
     assert.strictEqual(adaptedReplace.tool_input.file_path, '/workspace/app/src/index.js');
+
+    const cliWrite = adaptAntigravityInputToEcc({
+      toolCall: {
+        name: 'write_file',
+        args: {
+          Path: '/workspace/app/src/cli.js',
+          Content: 'export const x = 1;\n',
+        },
+      },
+    });
+    assert.strictEqual(cliWrite.tool_name, 'Write');
+    assert.strictEqual(cliWrite.tool_input.file_path, '/workspace/app/src/cli.js');
+    assert.strictEqual(cliWrite.tool_input.content, 'export const x = 1;\n');
+
+    const cliEdit = adaptAntigravityInputToEcc({
+      toolCall: {
+        name: 'edit_file',
+        args: {
+          Path: '/workspace/app/src/cli.js',
+        },
+      },
+    });
+    assert.strictEqual(cliEdit.tool_name, 'Edit');
+    assert.strictEqual(cliEdit.tool_input.file_path, '/workspace/app/src/cli.js');
   });
 
   test('adaptAntigravityInputToEcc handles malformed or empty payloads safely', () => {
@@ -120,11 +144,15 @@ function runTests() {
       'Should invoke pre:bash:dispatcher on run_command'
     );
 
-    const editMatcher = guard.PreToolUse.find(entry => entry.matcher === 'write_to_file|replace_file_content|multi_replace_file_content');
-    assert.ok(editMatcher, 'Should have write_to_file|replace_file_content matcher');
+    const editMatcher = guard.PreToolUse.find(entry => entry.matcher === 'write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content');
+    assert.ok(editMatcher, 'Should have CLI and IDE write/edit matcher');
     assert.ok(
       editMatcher.hooks.some(h => h.command.includes('pre:edit-write:gateguard-fact-force')),
       'Should invoke GateGuard on write operations'
+    );
+    assert.ok(
+      guard.PostToolUse.some(entry => entry.matcher.includes('write_file') && entry.matcher.includes('edit_file')),
+      'PostToolUse edit accumulator should match agy CLI file tools'
     );
   });
 
@@ -564,12 +592,17 @@ function runTests() {
       assert.ok(fs.existsSync(path.join(pluginDir, 'mcp_config.json')), 'mcp_config.json should exist');
       assert.ok(fs.existsSync(path.join(pluginDir, 'ecc-install-state.json')), 'install-state should exist');
       assert.ok(fs.existsSync(path.join(pluginDir, 'rules', 'common-coding-style.md')), 'rules should exist');
+      assert.strictEqual(fs.existsSync(path.join(pluginDir, 'rules', 'README.md')), false, 'non-rule README.md should not be copied into plugin rules');
+      assert.match(fs.readFileSync(path.join(pluginDir, 'rules', 'common-coding-style.md'), 'utf8'), /^---\r?\ntrigger: always_on\r?\n---/);
+      assert.match(fs.readFileSync(path.join(pluginDir, 'rules', 'typescript-coding-style.md'), 'utf8'), /^---\r?\ntrigger: glob\r?\nglobs:/);
+      assert.ok(fs.existsSync(path.join(pluginDir, 'assets', 'ecc-icon.svg')), 'plugin logo asset should exist');
       assert.ok(fs.existsSync(path.join(pluginDir, 'skills', 'tdd-workflow', 'SKILL.md')), 'skills should exist');
       assert.ok(fs.existsSync(path.join(pluginDir, 'scripts', 'hooks', 'antigravity-hook-bridge.js')), 'hook bridge should exist');
       assert.ok(fs.existsSync(path.join(homeDir, '.gemini', 'config', 'workflows', 'plan.md')), 'workflow plan.md should exist in global workflows dir');
 
       const pluginJson = JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8'));
       assert.strictEqual(pluginJson.name, 'ecc');
+      assert.strictEqual(pluginJson.logo, 'assets/ecc-icon.svg');
 
       const hooksJson = JSON.parse(fs.readFileSync(path.join(pluginDir, 'hooks.json'), 'utf8'));
       assert.ok(hooksJson['ecc-guard']);

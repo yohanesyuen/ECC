@@ -37,6 +37,24 @@ function parseArgs(argv) {
   return options;
 }
 
+const TOOL_NAME_MAP = Object.freeze({
+  run_command: 'Bash',
+  read_file: 'Read',
+  view_file: 'Read',
+  write_file: 'Write',
+  write_to_file: 'Write',
+  edit_file: 'Edit',
+  replace_file_content: 'Edit',
+  multi_replace_file_content: 'Edit',
+});
+
+function pickFirstString(values) {
+  for (const value of values) {
+    if (typeof value === 'string' && value.length > 0) return value;
+  }
+  return '';
+}
+
 function adaptAntigravityInputToEcc(antigravityData) {
   if (!antigravityData || typeof antigravityData !== 'object') {
     return { tool_name: '', tool_input: {} };
@@ -46,21 +64,37 @@ function adaptAntigravityInputToEcc(antigravityData) {
   const toolName = toolCall.name || antigravityData.tool_name || '';
   const args = toolCall.args || antigravityData.tool_input || {};
 
-  // Normalize Antigravity tools to ECC tool conventions
+  // Normalize Antigravity IDE and CLI tools to ECC tool conventions
   const toolInput = {
     ...args,
-    command: args.CommandLine || args.command || '',
-    file_path: args.TargetFile || args.file_path || args.path || '',
+    command: pickFirstString([args.CommandLine, args.command]),
+    file_path: pickFirstString([args.TargetFile, args.targetFile, args.Path, args.file_path, args.path]),
   };
+  const content = typeof args.Content === 'string'
+    ? args.Content
+    : (typeof args.CodeContent === 'string' ? args.CodeContent : undefined);
+  if (content !== undefined && toolInput.content === undefined) {
+    toolInput.content = content;
+  }
 
   return {
-    tool_name: ({ run_command: 'Bash', write_to_file: 'Write', replace_file_content: 'Edit', multi_replace_file_content: 'Edit' })[toolName] || toolName,
+    tool_name: TOOL_NAME_MAP[toolName] || toolName,
     tool_input: toolInput,
     session_id: antigravityData.conversationId || antigravityData.session_id || '',
-    cwd: args.Cwd || antigravityData.cwd || antigravityData.workspacePaths?.[0] || '',
+    cwd: pickFirstString([args.Cwd, antigravityData.cwd, antigravityData.workspacePaths?.[0]]),
     conversation_id: antigravityData.conversationId || '',
     workspace_paths: antigravityData.workspacePaths || [],
   };
+}
+
+function shouldAllowStopImmediately(payload) {
+  if (payload.fullyIdle === false || payload.continuationActive === true) {
+    return true;
+  }
+  const terminationReason = typeof payload.terminationReason === 'string'
+    ? payload.terminationReason.trim()
+    : '';
+  return Boolean(terminationReason && terminationReason !== 'NO_TOOL_CALL');
 }
 
 function writeFailure(mode, reason) {
@@ -165,7 +199,7 @@ async function main() {
   }
 
   if (options.mode === 'stop') {
-    if (antigravityPayload.fullyIdle === false) {
+    if (shouldAllowStopImmediately(antigravityPayload)) {
       process.stdout.write(JSON.stringify({ decision: 'allow' }));
       return;
     }

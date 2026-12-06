@@ -15,6 +15,7 @@ const {
 const { buildAntigravityHooksConfig } = require('../antigravity-hooks');
 const { buildAntigravityMcpConfig, planAntigravityMemoryRuntime } = require('../antigravity-mcp');
 const { buildAntigravityPluginManifest } = require('../antigravity-plugin');
+const { isRulePackMarkdown, withAntigravityRuleTrigger } = require('../install/antigravity-rule');
 const { getHookProfile } = require('../hook-flags');
 const { isWithinRoot } = require('../path-safety');
 
@@ -66,7 +67,10 @@ module.exports = createInstallTargetAdapter({
               repoRoot,
               sourceRelativePath: normalizedSourcePath,
               destinationDir: path.join(targetRoot, 'rules'),
-            });
+              destinationNameTransform: (name, sourceRelativeFile) => (
+                isRulePackMarkdown(sourceRelativeFile) ? name : null
+              ),
+            }).map(withAntigravityRuleTrigger);
           }
 
           if (
@@ -166,6 +170,7 @@ module.exports = createInstallTargetAdapter({
               memoryScript: path.join(targetRoot, 'scripts', 'memory-mcp.mjs'),
             });
 
+            const hasLogo = Boolean(repoRoot && fs.existsSync(path.join(repoRoot, 'assets', 'ecc-icon.svg')));
             const operations = [
               createManagedOperation({
                 kind: 'merge-json',
@@ -185,9 +190,20 @@ module.exports = createInstallTargetAdapter({
                 strategy: 'merge-json',
                 ownership: 'managed',
                 scaffoldOnly: false,
-                mergePayload: buildAntigravityPluginManifest(),
+                mergePayload: buildAntigravityPluginManifest({
+                  logo: hasLogo ? 'assets/ecc-icon.svg' : undefined,
+                }),
               }),
             ];
+
+            if (hasLogo) {
+              operations.push(createManagedScaffoldOperation(
+                module.id,
+                'assets/ecc-icon.svg',
+                path.join(targetRoot, 'assets', 'ecc-icon.svg'),
+                'preserve-relative-path'
+              ));
+            }
 
             if (repoRoot && fs.existsSync(path.join(repoRoot, 'scripts', 'memory-mcp.mjs'))) {
               operations.push(...planAntigravityMemoryRuntime(module.id, repoRoot, targetRoot));

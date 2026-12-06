@@ -224,21 +224,23 @@ Run the optional native check from the ECC source checkout:
 node tests/scripts/antigravity-native-plugin.test.js
 ```
 
-The test requires an already installed **Antigravity CLI 1.3.5** and skips with an
+The test requires an already installed **Antigravity CLI 1.3.5 or newer** (verified on 1.5.25) and skips with an
 explicit message if that version is unavailable. It does not download the CLI.
-It installs ECC into one temporary home, runs `agy plugin validate`, imports the
-local plugin into a separate disposable CLI home with `agy plugin install`, and
-checks `agy plugin list --json`.
+It installs ECC into one temporary home, runs `agy plugin validate --json`, checks
+direct `~/.gemini/config/plugins/ecc` discovery, imports the local plugin into a
+separate disposable CLI home with `agy plugin install`, and checks `agy plugin list --json`.
 Every CLI subprocess uses disposable home and configuration directories without
 inheriting authentication credentials. The test makes no model requests.
 
-This validates the CLI's local plugin importer and component registration.
+On Antigravity CLI 1.5+, a plugin installed directly at `~/.gemini/config/plugins/ecc`
+is discovered automatically by `agy plugin list` without an extra import step.
+Generated `PreToolUse` and `PostToolUse` hooks match both Antigravity CLI tools
+(`write_file`, `edit_file`, `run_command`) and IDE tools (`write_to_file`,
+`replace_file_content`, `multi_replace_file_content`), and `Stop` hooks honor
+`continuationActive` and non-`NO_TOOL_CALL` termination reasons to prevent loops.
 CLI 1.2.9 does not list a manually placed `~/.gemini/config/plugins/ecc` plugin
-until explicitly imported; its CLI staging location differs from the Antigravity
-2.0 and IDE global location. Importing directly from the same home plugin directory
+until explicitly imported, and importing directly from the same home plugin directory
 fails in CLI 1.2.9 because its importer attempts to copy onto the source directory.
-The test uses separate install and loader homes to exercise the importer without
-that collision; this does not establish in-place CLI activation of the home target.
 
 The CLI exposes no standalone tool-event or Stop-event runner. The existing
 bridge tests check allowed and denied tool payloads and Stop behavior directly;

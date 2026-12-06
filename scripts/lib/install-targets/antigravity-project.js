@@ -11,6 +11,7 @@ const {
 const { buildAntigravityHooksConfig } = require('../antigravity-hooks');
 const { buildAntigravityMcpConfig, planAntigravityMemoryRuntime } = require('../antigravity-mcp');
 const { buildAntigravityPluginManifest } = require('../antigravity-plugin');
+const { withAntigravityRuleTrigger } = require('../install/antigravity-rule');
 const { getHookProfile } = require('../hook-flags');
 
 const SUPPORTED_SOURCE_PREFIXES = [
@@ -31,21 +32,6 @@ function supportsAntigravitySourcePath(sourceRelativePath) {
   return SUPPORTED_SOURCE_PREFIXES.some(prefix => (
     normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`)
   ));
-}
-
-// Rule packs live one level down (rules/common/, rules/python/, ...). The
-// top-level rules/README.md is installer documentation and stays inert.
-function isRulePackMarkdown(sourceRelativePath) {
-  const segments = normalizeRelativePath(sourceRelativePath).split('/');
-  return segments[0] === 'rules'
-    && segments.length >= 3
-    && /\.md$/i.test(segments[segments.length - 1]);
-}
-
-function withAntigravityRuleTrigger(operation) {
-  return isRulePackMarkdown(operation.sourceRelativePath)
-    ? { ...operation, contentTransform: 'antigravity-rule-frontmatter' }
-    : operation;
 }
 
 module.exports = createInstallTargetAdapter({
@@ -187,6 +173,7 @@ module.exports = createInstallTargetAdapter({
               memoryScript: path.join(targetRoot, 'scripts', 'memory-mcp.mjs'),
             });
 
+            const hasLogo = Boolean(repoRoot && fs.existsSync(path.join(repoRoot, 'assets', 'ecc-icon.svg')));
             const operations = [
               createManagedOperation({
                 kind: 'merge-json',
@@ -206,9 +193,20 @@ module.exports = createInstallTargetAdapter({
                 strategy: 'merge-json',
                 ownership: 'managed',
                 scaffoldOnly: false,
-                mergePayload: buildAntigravityPluginManifest(),
+                mergePayload: buildAntigravityPluginManifest({
+                  logo: hasLogo ? 'assets/ecc-icon.svg' : undefined,
+                }),
               }),
             ];
+
+            if (hasLogo) {
+              operations.push(createManagedScaffoldOperation(
+                module.id,
+                'assets/ecc-icon.svg',
+                path.join(targetRoot, 'plugins', 'ecc', 'assets', 'ecc-icon.svg'),
+                'preserve-relative-path'
+              ));
+            }
 
             if (repoRoot && fs.existsSync(path.join(repoRoot, 'scripts', 'memory-mcp.mjs'))) {
               operations.push(...planAntigravityMemoryRuntime(module.id, repoRoot, targetRoot));

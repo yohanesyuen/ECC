@@ -38,7 +38,7 @@ function buildAntigravityHooksConfig(options = {}) {
       ],
     },
     {
-      matcher: 'write_to_file|replace_file_content|multi_replace_file_content',
+      matcher: 'write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content',
       hooks: [
         {
           type: 'command',
@@ -56,7 +56,7 @@ function buildAntigravityHooksConfig(options = {}) {
 
   // Runtime hook flags select the profile, including explicit environment overrides.
   preToolUseHandlers.push({
-      matcher: 'write_to_file',
+      matcher: 'write_file|write_to_file',
       hooks: [
         {
           type: 'command',
@@ -83,7 +83,7 @@ function buildAntigravityHooksConfig(options = {}) {
     'ecc-guard': {
       PreToolUse: preToolUseHandlers,
       PostToolUse: [{
-        matcher: 'write_to_file|replace_file_content|multi_replace_file_content',
+        matcher: 'write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content',
         hooks: [{
           type: 'command',
           command: `node ${quotedBridgeScript} --mode post-tool-use --hook post:edit:accumulator`,

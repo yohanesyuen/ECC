@@ -40,12 +40,24 @@ async function invoke({ hook = 'pre:edit-write:gateguard-fact-force', mode = 'pr
 }
 
 async function main() {
-  for (const [native, expected] of [['run_command', 'Bash'], ['write_to_file', 'Write'], ['replace_file_content', 'Edit'], ['multi_replace_file_content', 'Edit']]) {
+  for (const [native, expected] of [
+    ['run_command', 'Bash'],
+    ['read_file', 'Read'],
+    ['view_file', 'Read'],
+    ['write_file', 'Write'],
+    ['write_to_file', 'Write'],
+    ['edit_file', 'Edit'],
+    ['replace_file_content', 'Edit'],
+    ['multi_replace_file_content', 'Edit'],
+  ]) {
     const input = adaptAntigravityInputToEcc({ toolCall: { name: native, args: { CommandLine: 'echo ok', TargetFile: '/tmp/code.js' } } });
     assert.strictEqual(input.tool_name, expected);
     assert.strictEqual(input.tool_input.command, 'echo ok');
     assert.strictEqual(input.tool_input.file_path, '/tmp/code.js');
   }
+  const cliPathInput = adaptAntigravityInputToEcc({ toolCall: { name: 'edit_file', args: { Path: '/tmp/cli.js' } } });
+  assert.strictEqual(cliPathInput.tool_name, 'Edit');
+  assert.strictEqual(cliPathInput.tool_input.file_path, '/tmp/cli.js');
   const session = adaptAntigravityInputToEcc({ conversationId: 'session-a', workspacePaths: ['/workspace/app'] });
   assert.strictEqual(session.session_id, 'session-a');
   assert.strictEqual(session.cwd, '/workspace/app');
@@ -70,6 +82,9 @@ async function main() {
   assert.strictEqual((await invoke({ mode: 'post-tool-use', hook: 'post:edit:accumulator' })).hookCalls, 1);
   assert.strictEqual((await invoke({ mode: 'post-tool-use', hook: 'post:edit:accumulator', raw: JSON.stringify({ error: 'write failed' }) })).hookCalls, 0);
   assert.deepStrictEqual((await invoke({ mode: 'stop', hook: 'stop:format-typecheck', raw: JSON.stringify({ fullyIdle: false }) })).response, { decision: 'allow' });
+  assert.deepStrictEqual((await invoke({ mode: 'stop', hook: 'stop:format-typecheck', raw: JSON.stringify({ continuationActive: true }), child: { status: 0, stderr: 'Should not loop' } })).response, { decision: 'allow' });
+  assert.deepStrictEqual((await invoke({ mode: 'stop', hook: 'stop:format-typecheck', raw: JSON.stringify({ terminationReason: 'USER_CANCELED' }), child: { status: 0, stderr: 'Should honor cancel' } })).response, { decision: 'allow' });
+  assert.deepStrictEqual((await invoke({ mode: 'stop', hook: 'stop:format-typecheck', raw: JSON.stringify({ terminationReason: 'NO_TOOL_CALL' }), child: { status: 0, stderr: 'Fix lint' } })).response, { decision: 'continue', reason: 'Fix lint' });
   assert.deepStrictEqual((await invoke({ mode: 'stop', hook: 'stop:format-typecheck', child: { status: 0, stderr: '' } })).response, { decision: 'allow' });
   for (const hook of ['stop:check-console-log', 'stop:format-typecheck']) {
     const stop = await invoke({ mode: 'stop', hook, child: { status: 0, stderr: 'Remove console.log' } });
